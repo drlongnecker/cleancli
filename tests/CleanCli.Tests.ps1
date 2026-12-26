@@ -2896,6 +2896,27 @@ Describe 'CleanCli module behavior' {
         }
     }
 
+    It 'matches recursive directory selectors against the current location, not the folder PowerShell started in' {
+        $tempRoot = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+        $startedIn = Join-Path $tempRoot ('started-in-' + ('x' * 80))
+        New-Item -ItemType Directory -Path "$tempRoot\work\test\tmp", $startedIn | Out-Null
+        Set-Content -LiteralPath "$tempRoot\work\test\tmp\nested.log" -Value 'log'
+        $savedDirectory = [Environment]::CurrentDirectory
+        Push-Location "$tempRoot\work"
+        try {
+            [Environment]::CurrentDirectory = $startedIn
+
+            (Get-CleanCliChildItem -r '*/tmp*' '.*.log').Name | Should Be 'nested.log'
+            (Get-CleanCliChildItem -r './test/*' '.*.log').Name | Should Be 'nested.log'
+            (Get-CleanCliChildItem test -Recurse -RecurseDirectory './tmp').Name | Should Be 'nested.log'
+        }
+        finally {
+            [Environment]::CurrentDirectory = $savedDirectory
+            Pop-Location
+            Remove-Item -LiteralPath $tempRoot -Recurse -Force
+        }
+    }
+
     It 'parses every documented listing qualifier example in the README' {
         $tempRoot = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path (Join-Path $tempRoot 'cleancli') | Out-Null

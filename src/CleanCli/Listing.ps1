@@ -246,6 +246,8 @@ function Get-CleanCliRecursiveSearchDirectory {
         })
     }
 
+    # .NET resolves '.' against the folder PowerShell started in, so resolve it here first.
+    $rootPath = (Resolve-Path -LiteralPath $Path).ProviderPath
     $selector = $RecurseDirectory.Replace('\', '/')
     $hasPathSelector = $selector.IndexOf('/') -ge 0
     $directories = if ($hasPathSelector) {
@@ -257,7 +259,7 @@ function Get-CleanCliRecursiveSearchDirectory {
 
     foreach ($directory in $directories) {
         $matched = if ($hasPathSelector) {
-            (Get-CleanCliRelativeListingPath -RootPath $Path -Path $directory.FullName) -like $selector
+            (Get-CleanCliRelativeListingPath -RootPath $rootPath -Path $directory.FullName) -like $selector
         }
         else {
             $directory.Name -like $selector
