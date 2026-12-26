@@ -76,6 +76,7 @@ Describe 'CleanCli installer script' {
             'CleanCli.psm1',
             'Config.ps1',
             'DirectoryCache.ps1',
+            'DiskUsage.ps1',
             'Git.ps1',
             'GitCompletion.ps1',
             'Icons.ps1',
@@ -133,6 +134,7 @@ Describe 'CleanCli module behavior' {
         ($commands -contains 'Get-CleanCliOption') | Should Be $true
         ($commands -contains 'Set-CleanCliOption') | Should Be $true
         ($commands -contains 'Get-CleanCliChildItem') | Should Be $true
+        ($commands -contains 'Get-CleanCliDiskUsage') | Should Be $true
         ($commands -contains 'Set-CleanCliLocation') | Should Be $true
         ($commands -contains 'Get-CleanCliLocationHistory') | Should Be $true
         ($commands -contains 'Open-CleanCliExplorer') | Should Be $true
@@ -4122,5 +4124,177 @@ Set-Location '$($tempRoot.Replace("'", "''"))'
         finally {
             Remove-Item -LiteralPath $tempRoot -Recurse -Force
         }
+    }
+}
+
+Describe 'CleanCli disk usage' {
+    BeforeAll {
+        Import-Module $ModulePath -Force
+        $savedAscii = $env:CLEANCLI_ASCII
+        $env:CLEANCLI_ASCII = '1'
+        $duRoot = Join-Path ([System.IO.Path]::GetTempPath()) "cleancli-du-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path "$duRoot\big\deep", "$duRoot\small", "$duRoot\empty" -Force | Out-Null
+        [System.IO.File]::WriteAllBytes("$duRoot\big\a.bin", [byte[]]::new(2048))
+        [System.IO.File]::WriteAllBytes("$duRoot\big\deep\b.bin", [byte[]]::new(4096))
+        [System.IO.File]::WriteAllBytes("$duRoot\small\c.bin", [byte[]]::new(1024))
+        [System.IO.File]::WriteAllBytes("$duRoot\[x].bin", [byte[]]::new(1024))
+        (Get-Item -LiteralPath "$duRoot\small\c.bin").Attributes = 'Hidden'
+        New-Item -ItemType Junction -Path "$duRoot\small\loop" -Target $duRoot | Out-Null
+        Push-Location $duRoot
+        Set-Alias -Name du -Value Get-CleanCliDiskUsage -Scope Script
+    }
+
+    AfterAll {
+        Pop-Location
+        # Remove the junction itself first so cleanup never walks through it.
+        [System.IO.Directory]::Delete("$duRoot\small\loop")
+        Remove-Item -LiteralPath $duRoot -Recurse -Force
+        $env:CLEANCLI_ASCII = $savedAscii
+        Remove-Module CleanCli -Force
+    }
+
+    It 'lists the root and then its children largest first, without following links' {
+        $rows = @(du)
+
+        ($rows.Name -join ',') | Should Be '.,big,small,[x].bin,empty'
+        ($rows.Size -join ',') | Should Be '8192,6144,1024,1024,0'
+        $rows[0].Files | Should Be 4
+        $rows[1].Percent | Should Be 75
+    }
+
+    It 'accepts Linux-style summary arguments' {
+        @(du -sh).Count | Should Be 1
+        (du -sh big).Size | Should Be 6144
+        ((du -sh small big).Name -join ',') | Should Be 'big,small'
+        ((du -s small, big).Percent -join ',') | Should Be '85.7,14.3'
+        ((du -sh *).Name -join ',') | Should Be 'big,small,[x].bin,empty'
+        (du -sh '[x].bin').Size | Should Be 1024
+        Push-Location small
+        try { (du -s ..\big).Name | Should Be (Get-Item ..\big).FullName } finally { Pop-Location }
+        @(du -h).Count | Should Be 5
+    }
+
+    It 'limits depth and count without changing totals' {
+        $rows = @(du -d 2 -First 2)
+
+        ($rows.Name -join ',') | Should Be '.,big,big\deep'
+        $rows[0].Size | Should Be 8192
+        @(du -d 0).Count | Should Be 1
+    }
+
+    It 'accepts pipeline items and rejects missing or empty paths' {
+        ((Get-ChildItem -Directory | du -s).Name -join ',') | Should Be 'big,small,empty'
+        { du -s missing -ErrorAction Stop } | Should Throw 'does not exist'
+        { du -s missing* -ErrorAction Stop } | Should Throw 'No files or folders match'
+        { du -s '' } | Should Throw 'Cannot validate argument'
+    }
+
+    It 'gets the same totals from the compiled scanner used for large folders' {
+        foreach ($depth in 0, 1, 2) {
+            $plain, $compiled = foreach ($handoff in [int]::MaxValue, 0) {
+                $rows = & (Get-Module CleanCli) { Measure-CleanCliDiskUsage -Item (Get-Item -LiteralPath $args[0]) -Depth $args[1] -HandoffMilliseconds $args[2] } $duRoot $depth $handoff
+                ($rows | Sort-Object { $_.Item.FullName } | ForEach-Object { "$($_.Item.Name)=$($_.Size)/$($_.Files)" }) -join ','
+            }
+            $compiled | Should Be $plain
+            $compiled | Should Match '=8192/4'
+        }
+    }
+
+    It 'marks every row whose size is missing an unreadable folder' {
+        $locked = "$duRoot\big\deep"
+        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+        icacls $locked /deny "${user}:(RD)" | Out-Null
+        try {
+            foreach ($handoff in [int]::MaxValue, 0) {
+                $rows = & (Get-Module CleanCli) { Measure-CleanCliDiskUsage -Item (Get-Item -LiteralPath $args[0]) -Depth 1 -HandoffMilliseconds $args[1] } $duRoot $handoff 3>$null
+                (($rows | Where-Object Unreadable | ForEach-Object { $_.Item.Name }) -join ',') | Should Be "$(Split-Path $duRoot -Leaf),big"
+            }
+            $text = (du 3>$null | Out-String -Width 120) -replace "$([char]27)\[[0-9;]*m", ''
+            $text | Should Match 'big  \[1 unreadable\]'
+            $text | Should Not Match 'small  \['
+        }
+        finally {
+            icacls $locked /remove:d $user | Out-Null
+        }
+    }
+
+    # Pester 3 keeps mocks for the rest of the enclosing block, so this one gets its own.
+    Context 'on a drive root' {
+        It 'adds free space and any difference on a drive root so the parts reach 100%' {
+            foreach ($case in @(
+                @{ Capacity = 16384; Last = '(used, not counted)'; Difference = 4096 },
+                @{ Capacity = 10240; Last = '(counted beyond used space)'; Difference = -2048 }
+            )) {
+                $env:CLEANCLI_TEST_CAPACITY = $case.Capacity
+                Mock Get-CleanCliDriveSpace { [pscustomobject]@{ Total = [int64]$env:CLEANCLI_TEST_CAPACITY; Free = [int64]4096 } } -ModuleName CleanCli
+                try { $rows = @(du) } finally { Remove-Item Env:\CLEANCLI_TEST_CAPACITY }
+
+                $rows[0].Size | Should Be $case.Capacity
+                $rows[1].Name | Should Be '(free space)'
+                $rows[1].FullName | Should BeNullOrEmpty
+                $rows[-1].Name | Should Be $case.Last
+                $rows[-1].Size | Should Be $case.Difference
+                ($rows | Select-Object -Skip 1 | Measure-Object Size -Sum).Sum | Should Be $case.Capacity
+            }
+            ($rows | Out-String -Width 120) | Should Match '-2\.0K'
+        }
+    }
+
+    It 'shows real disk space beside size and counts hard links once' {
+        $linkRoot = Join-Path $env:TEMP "cleancli-du-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path "$linkRoot\a", "$linkRoot\b", "$linkRoot\c" | Out-Null
+        try {
+            [System.IO.File]::WriteAllBytes("$linkRoot\a\one.bin", [byte[]]::new(1MB))
+            New-Item -ItemType HardLink -Path "$linkRoot\b\two.bin" -Target "$linkRoot\a\one.bin" | Out-Null
+            [System.IO.File]::WriteAllBytes("$linkRoot\c\zeros.bin", [byte[]]::new(1MB))
+            compact /c "$linkRoot\c\zeros.bin" | Out-Null
+
+            foreach ($depth in 0, 1, 2) {
+                $rows = @(du $linkRoot -d $depth -OnDisk)
+                $rows[0].Size | Should Be 3MB
+                $rows[0].OnDisk | Should Be 1MB
+            }
+            $rows[1].Percent | Should Be 100
+            (du -s "$linkRoot\a" "$linkRoot\b" -OnDisk | Measure-Object OnDisk -Sum).Sum | Should Be 1MB
+            (du -s "$linkRoot\a\one.bin" -OnDisk).OnDisk | Should Be 1MB
+            (du $linkRoot -OnDisk | Out-String -Width 140) | Should Match 'Size.*On disk.*Percent'
+            [bool](du $linkRoot)[0].PSObject.Properties['OnDisk'] | Should Be $false
+        }
+        finally {
+            Remove-Item -LiteralPath $linkRoot -Recurse -Force
+        }
+    }
+
+    It 'only reads drive space for a drive root' {
+        $space = & (Get-Module CleanCli) { Get-CleanCliDriveSpace -Item (Get-Item "$env:SystemDrive\") }
+        $space.Total | Should BeGreaterThan $space.Free
+        & (Get-Module CleanCli) { Get-CleanCliDriveSpace -Item (Get-Item $env:TEMP) } | Should BeNullOrEmpty
+    }
+
+    It 'colors totals white and items cyan' {
+        $savedNoColor = $env:NO_COLOR
+        try {
+            $env:NO_COLOR = $null
+            $rows = @(du)
+            $rows[0].Bar | Should Match '\[37m#{20}'
+            $rows[1].Bar | Should Match '\[96m#{15}'
+            (du -s big, small)[0].Bar | Should Match '\[96m#'
+        }
+        finally {
+            $env:NO_COLOR = $savedNoColor
+        }
+    }
+
+    It 'renders headers, readable sizes, and bars' {
+        $text = (du | Out-String -Width 120) -replace "$([char]27)\[[0-9;]*m", ''
+
+        $text | Should Match 'Size\s+Percent\s+Usage\s+Files\s+Name'
+        $text | Should Match '6\.0K\s+75\.0%\s+#{15}-{5}\s+2\s+\[D\]\s+big'
+    }
+
+    It 'routes du while enabled and restores it when disabled' {
+        $result = pwsh -NoProfile -Command "Import-Module '$ModulePath'; Enable-CleanCli 6>`$null; (Get-Alias du).Definition; Disable-CleanCli; [bool](Get-Alias du -ErrorAction Ignore)"
+
+        ($result -join ',') | Should Be 'Get-CleanCliDiskUsage,False'
     }
 }

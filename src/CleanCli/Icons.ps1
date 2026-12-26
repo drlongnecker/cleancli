@@ -215,11 +215,16 @@ function Save-CleanCliAlias {
 function Set-CleanCliIconAliases {
     $iconMode = Get-CleanCliIconMode
 
-    foreach ($name in @('ls', 'dir')) {
+    $targets = [ordered]@{
+        ls = 'Get-CleanCliChildItem'
+        dir = 'Get-CleanCliChildItem'
+        du = 'Get-CleanCliDiskUsage'
+    }
+    foreach ($name in $targets.Keys) {
         Save-CleanCliAlias -Name $name
         $current = Get-Alias -Name $name -ErrorAction SilentlyContinue
         $options = if ($current) { $current.Options } else { $script:CleanCliState.OriginalAliases[$name].Options }
-        Set-Alias -Name $name -Value Get-CleanCliChildItem -Scope Global -Option $options -Force
+        Set-Alias -Name $name -Value $targets[$name] -Scope Global -Option $options -Force
     }
 
     $script:CleanCliState.IconAliasesEnabled = $true

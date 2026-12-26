@@ -114,6 +114,7 @@ $script:CleanCliSlowGitRepositories = @{}
 . (Join-Path $script:CleanCliRoot 'PSReadLine.ps1')
 . (Join-Path $script:CleanCliRoot 'Listing.ps1')
 . (Join-Path $script:CleanCliRoot 'Icons.ps1')
+. (Join-Path $script:CleanCliRoot 'DiskUsage.ps1')
 . (Join-Path $script:CleanCliRoot 'Navigation.ps1')
 . (Join-Path $script:CleanCliRoot 'Operations.ps1')
 
@@ -314,4 +315,4 @@ function Measure-CleanCliStartup {
     [pscustomobject]$result
 }
 
-Export-ModuleMember -Function Enable-CleanCli, Disable-CleanCli, Get-CleanCliStatus, Measure-CleanCliStartup, Get-CleanCliOption, Set-CleanCliOption, Get-CleanCliChildItem, Get-CleanCliIconDiagnostics, Set-CleanCliLocation, Get-CleanCliLocationHistory, Open-CleanCliExplorer, Show-CleanCliGitLog, Install-CleanCli, Get-CleanCliProfile, New-CleanCliMachineProfile, Set-CleanCliMachineProfile
+Export-ModuleMember -Function Enable-CleanCli, Disable-CleanCli, Get-CleanCliStatus, Measure-CleanCliStartup, Get-CleanCliOption, Set-CleanCliOption, Get-CleanCliChildItem, Get-CleanCliDiskUsage, Get-CleanCliIconDiagnostics, Set-CleanCliLocation, Get-CleanCliLocationHistory, Open-CleanCliExplorer, Show-CleanCliGitLog, Install-CleanCli, Get-CleanCliProfile, New-CleanCliMachineProfile, Set-CleanCliMachineProfile

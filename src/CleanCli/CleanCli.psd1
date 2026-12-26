@@ -15,6 +15,7 @@
         'Get-CleanCliOption',
         'Set-CleanCliOption',
         'Get-CleanCliChildItem',
+        'Get-CleanCliDiskUsage',
         'Get-CleanCliIconDiagnostics',
         'Set-CleanCliLocation',
         'Get-CleanCliLocationHistory',

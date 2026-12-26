@@ -14,6 +14,7 @@ $moduleFiles = @(
     'CleanCli.psm1',
     'Config.ps1',
     'DirectoryCache.ps1',
+    'DiskUsage.ps1',
     'Git.ps1',
     'GitCompletion.ps1',
     'Icons.ps1',

@@ -104,5 +104,123 @@
         </TableRowEntries>
       </TableControl>
     </View>
+    <View>
+      <Name>CleanCli.DiskUsage.OnDisk</Name>
+      <ViewSelectedBy>
+        <TypeName>CleanCli.DiskUsage.OnDisk</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader>
+            <Label>Size</Label>
+            <Width>9</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>On disk</Label>
+            <Width>9</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Percent</Label>
+            <Width>7</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Usage</Label>
+            <Width>20</Width>
+            <Alignment>Left</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Files</Label>
+            <Width>9</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Name</Label>
+            <Alignment>Left</Alignment>
+          </TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem>
+                <ScriptBlock>if ($null -eq $_.Size) { return '' }; $size = [math]::Abs($_.Size); if ($size -lt 1KB) { '{0}B' -f $_.Size } elseif ($size -lt 1MB) { '{0:N1}K' -f ($_.Size / 1KB) } elseif ($size -lt 1GB) { '{0:N1}M' -f ($_.Size / 1MB) } elseif ($size -lt 1TB) { '{0:N1}G' -f ($_.Size / 1GB) } else { '{0:N1}T' -f ($_.Size / 1TB) }</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <ScriptBlock>$size = [math]::Abs($_.OnDisk); if ($size -lt 1KB) { '{0}B' -f $_.OnDisk } elseif ($size -lt 1MB) { '{0:N1}K' -f ($_.OnDisk / 1KB) } elseif ($size -lt 1GB) { '{0:N1}M' -f ($_.OnDisk / 1MB) } elseif ($size -lt 1TB) { '{0:N1}G' -f ($_.OnDisk / 1GB) } else { '{0:N1}T' -f ($_.OnDisk / 1TB) }</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <ScriptBlock>'{0:N1}%' -f $_.Percent</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>Bar</PropertyName>
+              </TableColumnItem>
+              <TableColumnItem>
+                <ScriptBlock>'{0:N0}' -f $_.Files</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>DisplayName</PropertyName>
+              </TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>CleanCli.DiskUsage</Name>
+      <ViewSelectedBy>
+        <TypeName>CleanCli.DiskUsage</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader>
+            <Label>Size</Label>
+            <Width>9</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Percent</Label>
+            <Width>7</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Usage</Label>
+            <Width>20</Width>
+            <Alignment>Left</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Files</Label>
+            <Width>9</Width>
+            <Alignment>Right</Alignment>
+          </TableColumnHeader>
+          <TableColumnHeader>
+            <Label>Name</Label>
+            <Alignment>Left</Alignment>
+          </TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem>
+                <ScriptBlock>$size = [math]::Abs($_.Size); if ($size -lt 1KB) { '{0}B' -f $_.Size } elseif ($size -lt 1MB) { '{0:N1}K' -f ($_.Size / 1KB) } elseif ($size -lt 1GB) { '{0:N1}M' -f ($_.Size / 1MB) } elseif ($size -lt 1TB) { '{0:N1}G' -f ($_.Size / 1GB) } else { '{0:N1}T' -f ($_.Size / 1TB) }</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <ScriptBlock>'{0:N1}%' -f $_.Percent</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>Bar</PropertyName>
+              </TableColumnItem>
+              <TableColumnItem>
+                <ScriptBlock>'{0:N0}' -f $_.Files</ScriptBlock>
+              </TableColumnItem>
+              <TableColumnItem>
+                <PropertyName>DisplayName</PropertyName>
+              </TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
   </ViewDefinitions>
 </Configuration>

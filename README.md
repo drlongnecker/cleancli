@@ -322,6 +322,40 @@ Recursive listings use `-Recurse` or `-r`. Without a directory selector, the ite
 | Large .log files in top-level tmp folders | `ls -Recurse -RecurseDirectory tmp* -Qualifier .L+100k*.log` | `ls -r tmp* .L+100k*.log` |
 | Large .log files in any tmp folder | `ls -Recurse -RecurseDirectory '*/tmp*' -Qualifier .L+100k*.log` | `ls -r */tmp* .L+100k*.log` |
 
+## Disk Usage
+
+`Get-CleanCliDiskUsage` shows what takes up space, largest first, with a bar for each item's share. `Enable-CleanCli` routes `du` to it, and `Disable-CleanCli` restores whatever `du` was before. If you have a `du.exe` installed, call it as `du.exe`.
+
+```powershell
+du                      # current folder, then everything directly inside it
+du src                  # same, for src
+du -sh .git             # one total for one path
+du -sh src tests        # one total per path, compared with each other
+du -sh *                # every visible item here, compared with each other
+du -d 3 -First 10       # ten largest files and folders, up to three levels down
+du -OnDisk              # add real space used, as Linux du reports it, next to file size
+du -sh "$(git rev-parse --git-common-dir)"
+du | Where-Object Size -gt 100MB
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-s`, `-sh`, `-Summarize` | Only show the total for each path. |
+| `-d`, `-Depth` | Levels to list below each path. The default is 1. |
+| `-First` | Only show the largest N items below each path, or the largest N paths with `-s`. |
+| `-OnDisk` | Add an `On disk` column with the space files really take, and base order, percentages, and bars on it. |
+| `-h` | Accepted for familiarity. Table sizes are always human-readable. |
+
+Scans that take longer than 0.3 seconds show progress and switch to a parallel scanner, which PowerShell compiles once per session. `Ctrl+C` stops a scan.
+
+Folders that cannot be read, usually because of permissions, are left out of the totals. Every row that affects is marked, for example `[2 unreadable]`, so treat its size as a minimum. `du | Where-Object Unreadable` lists only those rows. Bars are cyan for items and white for a total, which is always 100%.
+
+On a drive root such as `du D:\`, 100% is the drive's capacity. Free space comes next in green, then the items inside, so the first level adds up to the whole drive. Windows' used space rarely equals the sum of file lengths, so a last row shows any difference: `(used, not counted)` is space no listed item explains, such as unreadable folders and file system overhead, and `(counted beyond used space)` is negative, caused by hard links and by compressed, sparse, or cloud-only files; `-OnDisk` accounts for those. These rows have no `FullName`. `du -s D:\` still returns only the measured total.
+
+Typed `du` still running coreutils? The coreutils profile hook rewrites it. Add `$null = $script:__COREUTILS__.Remove('du')` to your profile after the coreutils block.
+
+Output is objects: `Size` is in bytes, alongside `Percent`, `Files`, `Unreadable`, `Name`, and `FullName`. Files are listed as well as folders, and hidden items are counted. Symbolic links and junctions inside a folder are not followed. `Size` is file length, so a hard-linked file counts once per link. `-OnDisk` measures allocated space, like Linux `du`: compressed, sparse, and cloud-only files count for what they really take, and a hard-linked file counts once, in whichever folder is scanned first. Other GNU flags such as `--max-depth=1` are not supported.
+
 ## Key Bindings
 
 - `Tab`: menu completion
